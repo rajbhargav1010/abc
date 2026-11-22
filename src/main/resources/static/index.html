@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ABC Bank | Home</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="css/styles.css" rel="stylesheet">
+</head>
+<body>
+
+<nav class="navbar navbar-expand-lg navbar-dark" style="background-color:#00205b;">
+  <div class="container">
+    <a class="navbar-brand" href="index.html">ABC Bank</a>
+    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav"
+            aria-controls="mainNav" aria-expanded="false" aria-label="Toggle navigation">
+      <span class="navbar-toggler-icon"></span>
+    </button>
+    <div class="collapse navbar-collapse" id="mainNav">
+      <ul class="navbar-nav ms-auto">
+        <li class="nav-item"><a class="nav-link" href="index.html">Home</a></li>
+        <li class="nav-item"><a class="nav-link" href="savings.html">Savings</a></li>
+        <li class="nav-item"><a class="nav-link" href="mortgage.html">Mortgage</a></li>
+      </ul>
+    </div>
+  </div>
+</nav>
+
+<header class="banner d-flex align-items-center" style="background-image:url('images/image1.jpeg');">
+  <div class="container">
+    <h1 class="display-4 fw-bold">Welcome to ABC Bank</h1>
+    <p class="lead mb-4">Savings and mortgages designed around you.</p>
+    <a href="mortgage.html" class="btn btn-warning btn-lg">Start your mortgage</a>
+  </div>
+</header>
+
+<main class="container my-5">
+  <h2 class="text-center mb-4">Our Products</h2>
+  <div class="row g-4">
+    <div class="col-md-6">
+      <div class="card promo-card h-100 shadow-sm border-0" data-href="savings.html" tabindex="0" role="link">
+        <img src="images/image2.jpeg" class="card-img-top product-img" alt="Savings accounts">
+        <div class="card-body">
+          <h3 class="card-title h4">Savings</h3>
+          <p class="card-text">Easy Access, Regular Saver and Fixed Term accounts. Rates from <strong>3.50% AER</strong>.</p>
+          <span class="btn btn-outline-primary">View savings accounts</span>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-6">
+      <div class="card promo-card h-100 shadow-sm border-0" data-href="mortgage.html" tabindex="0" role="link">
+        <img src="images/image3.jpeg" class="card-img-top product-img" alt="Mortgages">
+        <div class="card-body">
+          <h3 class="card-title h4">Mortgage</h3>
+          <p class="card-text">Fixed and tracker options to help you buy your home. Rates from <strong>4.19%</strong>.</p>
+          <span class="btn btn-outline-primary">View mortgages</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="alert alert-primary mt-5 d-flex flex-column flex-md-row align-items-md-center justify-content-between" role="alert">
+    <div>
+      <strong>Special offer:</strong> Start a mortgage application from <span class="fw-bold">4.19%</span> 2-year fixed (illustrative).
+    </div>
+    <a href="mortgage.html#apply" class="btn btn-primary mt-2 mt-md-0">Apply now</a>
+  </div>
+</main>
+
+<footer class="footer py-4">
+  <div class="container d-flex flex-column flex-md-row justify-content-between">
+    <span>&copy; 2026 ABC Bank. All rights reserved.</span>
+    <span class="small">Rates shown are illustrative samples for demonstration only.</span>
+  </div>
+</footer>
+
+<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

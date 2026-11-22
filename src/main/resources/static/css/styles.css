@@ -1,0 +1,58 @@
+body {
+  font-family: "Segoe UI", Roboto, Arial, sans-serif;
+  background-color: #f5f7fa;
+}
+
+.navbar-brand {
+  font-weight: 700;
+  letter-spacing: 0.5px;
+}
+
+.banner {
+  position: relative;
+  color: #fff;
+  background-size: cover;
+  background-position: center;
+  min-height: 380px;
+}
+
+.banner::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 32, 91, 0.55);
+}
+
+.banner .container {
+  position: relative;
+  z-index: 1;
+}
+
+.promo-card {
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  cursor: pointer;
+}
+
+.promo-card:hover,
+.promo-card:focus {
+  transform: translateY(-4px);
+  box-shadow: 0 .5rem 1rem rgba(0, 0, 0, .15) !important;
+}
+
+.product-img {
+  height: 200px;
+  object-fit: cover;
+}
+
+.rate-badge {
+  font-size: 1.1rem;
+}
+
+.footer {
+  background-color: #00205b;
+  color: #d6e0f0;
+}
+
+.footer a {
+  color: #fff;
+}
