@@ -1,0 +1,386 @@
+name: CI Security Pipeline & Conditional Deploy
+
+on:
+  push:
+    branches:
+      - develop
+  pull_request:
+    branches:
+      - master
+  workflow_dispatch: 
+
+permissions:
+  contents: read
+
+env:
+  # Set to "true" to enable ECR push, EC2 SSM deploy, and Playwright smoke tests
+  ENABLE_DEPLOY: "false"
+
+jobs:
+
+  # ---------------------------------------------------------------------------
+  # JOB 1A (Parallel): Backend Java Security & Quality Scans
+  # ---------------------------------------------------------------------------
+  backend-scans:
+    name: Backend Scans (JaCoCo, Sonar, Checkstyle, CodeQL)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # Required for SonarQube Cloud blame data
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Initialize CodeQL (Java)
+        uses: github/codeql-action/init@v3
+        with:
+          languages: java-kotlin
+
+      - name: Run Checkstyle, JaCoCo & SonarQube Cloud
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          mvn clean verify \
+            checkstyle:check \
+            jacoco:report \
+            jacoco:check \
+            org.sonarsource.scanner.maven:sonar-maven-plugin:sonar \
+            -Dsonar.host.url=https://sonarcloud.io \
+            -Dsonar.organization=${{ vars.SONAR_ORGANIZATION }} \
+            -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY }} \
+            -Dsonar.qualitygate.wait=true
+
+      - name: Perform CodeQL Analysis (Java)
+        uses: github/codeql-action/analyze@v3
+        with:
+          category: "/language:java-kotlin"
+
+  # ---------------------------------------------------------------------------
+  # JOB 1B (Parallel): Frontend HTML, CSS & JS Scans
+  # ---------------------------------------------------------------------------
+  frontend-scans:
+    name: Frontend Scans (HTML/CSS/JS Lint & CodeQL)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Lint HTML, CSS, and JavaScript
+        uses: super-linter/super-linter@v7
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DEFAULT_BRANCH: develop
+          VALIDATE_ALL_CODEBASE: true
+          VALIDATE_HTML: true
+          VALIDATE_CSS: true
+          VALIDATE_JAVASCRIPT_ES: true
+
+      - name: Initialize CodeQL (JavaScript)
+        uses: github/codeql-action/init@v3
+        with:
+          languages: javascript-typescript
+
+      - name: Perform CodeQL Analysis (JavaScript)
+        uses: github/codeql-action/analyze@v3
+        with:
+          category: "/language:javascript-typescript"
+
+  # ---------------------------------------------------------------------------
+  # JOB 1C (Parallel): Secrets, Dependencies & Config Scans
+  # ---------------------------------------------------------------------------
+  security-config-scans:
+    name: Secrets, SCA & Config Scans
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # Required for Gitleaks commit history scan
+
+      - name: Secret Scan (Gitleaks CLI)
+        run: |
+          docker run --rm -v "${{ github.workspace }}:/repo" \
+            zricethezav/gitleaks:latest detect \
+            --source="/repo" --verbose --redact
+
+      - name: Dependency Review (PRs only)
+        if: github.event_name == 'pull_request'
+        uses: actions/dependency-review-action@v4
+        with:
+          fail-on-severity: high
+
+      - name: Dependency & Filesystem Vulnerability Scan (Trivy)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          severity: CRITICAL,HIGH
+          exit-code: "1"
+          format: sarif
+          output: trivy-fs.sarif
+
+      - name: Upload Trivy FS SARIF to GitHub Security
+        if: always() && hashFiles('trivy-fs.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: trivy-fs.sarif
+          category: trivy-fs
+
+      - name: Dockerfile Lint (Hadolint)
+        uses: hadolint/hadolint-action@v3.1.0
+        with:
+          dockerfile: Dockerfile
+          failure-threshold: warning
+
+      - name: IaC & Dockerfile Misconfiguration Scan (Trivy Config)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: config
+          scan-ref: .
+          severity: CRITICAL,HIGH
+          exit-code: "1"
+
+
+  # ---------------------------------------------------------------------------
+  # JOB 2: Build & Package Application
+  # ---------------------------------------------------------------------------
+  build:
+    name: Build Maven Package
+    needs: [backend-scans, frontend-scans, security-config-scans]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Build application
+        run: mvn clean package
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: maven-target
+          path: target/*.jar
+          retention-days: 1
+
+  
+  # ---------------------------------------------------------------------------
+  # JOB 3: Docker Build & Conditional ECR/EC2 Deploy
+  # ---------------------------------------------------------------------------
+  docker-build-and-deploy:
+    name: Docker Build & Deploy (Deploy Skipped in CI PoC)
+    needs: [build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Download Maven build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: maven-target
+          path: target
+
+      - name: Set image details
+        run: |
+          echo "IMAGE_TAG=${GITHUB_SHA}" >> "$GITHUB_ENV"
+          echo "IMAGE_URI=${{vars.AWS_ACCOUNT_ID}}.dkr.ecr.${{vars.AWS_REGION}}.amazonaws.com/${{vars.ECR_REPOSITORY}}:${GITHUB_SHA}" >> "$GITHUB_ENV"
+
+      - name: Build Docker image
+        run: docker build -t "$IMAGE_URI" .
+
+      - name: Export Docker image for SBOM job
+        run: docker save "$IMAGE_URI" -o image.tar
+
+      - name: Upload Docker image tarball
+        uses: actions/upload-artifact@v4
+        with:
+          name: docker-image
+          path: image.tar
+          retention-days: 1
+      
+      - name: Run Trivy vulnerability scanner in tarball mode
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          input: image.tar
+          severity: 'CRITICAL,HIGH'
+          exit-code: "1"
+
+      # --- Deployment steps below are skipped while ENABLE_DEPLOY != 'true' ---
+
+      - name: Configure AWS credentials
+        if: env.ENABLE_DEPLOY == 'true'
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Verify AWS identity
+        if: env.ENABLE_DEPLOY == 'true'
+        run: aws sts get-caller-identity
+
+      - name: Login to Amazon ECR
+        if: env.ENABLE_DEPLOY == 'true'
+        id: ecr-login
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Push Docker image to ECR
+        if: env.ENABLE_DEPLOY == 'true'
+        run: docker push "$IMAGE_URI"
+
+      - name: Deploy to EC2 via SSM
+        if: env.ENABLE_DEPLOY == 'true'
+        env:
+          INSTANCE_ID: ${{ secrets.EC2_INSTANCE_ID }}
+        run: |
+          set -e
+          REGISTRY="${{vars.AWS_ACCOUNT_ID}}.dkr.ecr.${{vars.AWS_REGION}}.amazonaws.com"
+
+          PARAMETERS=$(jq -n \
+            --arg registry "$REGISTRY" \
+            --arg image "$IMAGE_URI" \
+            '{
+              commands: [
+                "set -e",
+                ("aws ecr get-login-password --region " + "${{ vars.AWS_REGION }}" +
+                 " | docker login --username AWS --password-stdin " + $registry),
+                ("docker pull " + $image),
+                "docker stop ${{ vars.CONTAINER_NAME }} || true",
+                "docker rm ${{ vars.CONTAINER_NAME }} || true",
+                ("docker run -d --name ${{ vars.CONTAINER_NAME }} --restart unless-stopped -p 8080:8080 " + $image)
+              ]
+            }')
+
+          COMMAND_ID=$(aws ssm send-command \
+            --instance-ids "$INSTANCE_ID" \
+            --document-name "AWS-RunShellScript" \
+            --comment "Deploy Spring Boot application from GitHub Actions" \
+            --parameters "$PARAMETERS" \
+            --query "Command.CommandId" \
+            --output text)
+
+          echo "SSM Command ID: $COMMAND_ID"
+
+          for attempt in $(seq 1 30); do
+            STATUS=$(aws ssm get-command-invocation \
+              --command-id "$COMMAND_ID" \
+              --instance-id "$INSTANCE_ID" \
+              --query "Status" \
+              --output text 2>/dev/null || echo "Pending")
+
+            echo "Deployment status: $STATUS"
+
+            if [ "$STATUS" = "Success" ]; then
+              echo "Deployment completed successfully."
+              exit 0
+            fi
+
+            if [ "$STATUS" = "Failed" ] || [ "$STATUS" = "Cancelled" ] || [ "$STATUS" = "TimedOut" ]; then
+              aws ssm get-command-invocation --command-id "$COMMAND_ID" --instance-id "$INSTANCE_ID"
+              exit 1
+            fi
+
+            sleep 10
+          done
+
+          echo "Deployment timed out waiting for SSM."
+          exit 1
+
+  # ---------------------------------------------------------------------------
+  # JOB 4: Generate Image SBOM & Upload to GitHub Releases
+  # ---------------------------------------------------------------------------
+  generate-sbom:
+    name: Generate SBOM & Publish Release Artifact
+    needs: docker-build-and-deploy
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download Docker image tarball
+        uses: actions/download-artifact@v4
+        with:
+          name: docker-image
+
+      - name: Generate SBOM (Syft / SPDX)
+        uses: anchore/sbom-action@v0
+        with:
+          image: docker-archive:image.tar
+          format: spdx-json
+          output-file: sbom-${{ github.sha }}.spdx.json
+
+      - name: Upload SBOM as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: container-sbom
+          path: sbom-${{ github.sha }}.spdx.json
+
+      - name: Attach SBOM to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ci-sbom-${{ github.sha }}
+        run: |
+          if ! gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            gh release create "$TAG_NAME" \
+              --title "CI SBOM (${GITHUB_SHA::7})" \
+              --notes "Automated SPDX SBOM generated from Docker image." \
+              --prerelease
+          fi
+          gh release upload "$TAG_NAME" "sbom-${GITHUB_SHA}.spdx.json" --clobber
+
+  # ---------------------------------------------------------------------------
+  # JOB 5: Playwright Smoke Tests (Placeholder until CD is enabled)
+  # ---------------------------------------------------------------------------
+  smoke-test:
+    name: Playwright Smoke Tests
+    needs: generate-sbom
+    runs-on: ubuntu-latest
+    steps:
+      - name: Skip notice (Deployment disabled)
+        if: env.ENABLE_DEPLOY != 'true'
+        run: echo "Skipping Playwright smoke tests because ENABLE_DEPLOY is set to '${{ env.ENABLE_DEPLOY }}'."
+
+      - name: Checkout source
+        if: env.ENABLE_DEPLOY == 'true'
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js for Playwright
+        if: env.ENABLE_DEPLOY == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Playwright & run smoke tests
+        if: env.ENABLE_DEPLOY == 'true'
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+        run: |
+          npm ci --prefix tests/playwright
+          npx --prefix tests/playwright playwright install --with-deps chromium
+          npx --prefix tests/playwright playwright test

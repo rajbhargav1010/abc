@@ -4,7 +4,7 @@ name: Build and Deploy Spring Boot to DEV
 on:
   push:
     branches:
-      - develop
+      - develop1
 
 permissions:
   contents: read
