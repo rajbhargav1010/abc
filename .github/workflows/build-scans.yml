@@ -14,7 +14,7 @@ permissions:
 
 env:
   # Set to "true" to enable ECR push, EC2 SSM deploy, and Playwright smoke tests
-  ENABLE_DEPLOY: "false"
+  ENABLE_DEPLOY: "true"
 
 jobs:
 
