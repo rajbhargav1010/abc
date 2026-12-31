@@ -18,7 +18,7 @@ public class SavingsRatesControllerTests {
 	private SavingsRatesController controller ;
 	
 	
-	//@Test
+	@Test
 	public void testGetSavingsRates() {
 		// Implement test logic for getSavingsRates method
 		
