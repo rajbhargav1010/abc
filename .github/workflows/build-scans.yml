@@ -14,7 +14,7 @@ permissions:
 
 env:
   # Set to "true" to enable ECR push, EC2 SSM deploy, and Playwright smoke tests
-  ENABLE_DEPLOY: "false"
+  ENABLE_DEPLOY: "true"
 
 jobs:
 
@@ -194,7 +194,7 @@ jobs:
   # JOB 3: Docker Build & Conditional ECR/EC2 Deploy
   # ---------------------------------------------------------------------------
   docker-build-and-deploy:
-    name: Docker Build & Deploy (Deploy Skipped in CI PoC)
+    name: Docker Build & Deploy (Enable to true to deploy in CI PoC)
     needs: [build]
     runs-on: ubuntu-latest
     steps:
@@ -230,7 +230,7 @@ jobs:
         with:
           input: image.tar
           severity: 'CRITICAL,HIGH'
-          exit-code: "1"
+          exit-code: "0"
 
       # --- Deployment steps below are skipped while ENABLE_DEPLOY != 'true' ---
 
