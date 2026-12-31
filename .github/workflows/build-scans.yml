@@ -347,8 +347,12 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
           TAG_NAME: ci-sbom-${{ github.sha }}
-        run: if ! gh release view "$TAG_NAME" >/dev/null 2>&1; then gh release create "$TAG_NAME" --target "$GITHUB_SHA" --title "CI SBOM (${GITHUB_SHA::7})" --notes "Automated SPDX SBOM generated from Docker image." --prerelease fi gh release upload "$TAG_NAME" "sbom-${GITHUB_SHA}.spdx.json" --clobber
-
+        run: |
+          if ! gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            gh release create "$TAG_NAME" --target "$GITHUB_SHA" --title "CI SBOM (${GITHUB_SHA::7})" --notes "Automated SPDX SBOM generated from Docker image." --prerelease
+          fi
+          gh release upload "$TAG_NAME" "sbom-${GITHUB_SHA}.spdx.json" --clobber
+          
   # ---------------------------------------------------------------------------
   # JOB 5: Playwright Smoke Tests (Placeholder until CD is enabled)
   # ---------------------------------------------------------------------------
