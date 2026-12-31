@@ -15,7 +15,7 @@ public class SavingsRateService {
 		
 		SavingsRateModel rate1 = new SavingsRateModel();
 		rate1.setRateName("Easy Access Savings");
-		rate1.setRateValue(1.5);
+		rate1.setRateValue(1.8);
 		rate1.setLastDate("31-12-2026");
 		
 		SavingsRateModel rate2 = new SavingsRateModel();
