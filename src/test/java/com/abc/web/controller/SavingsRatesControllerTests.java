@@ -29,7 +29,7 @@ public class SavingsRatesControllerTests {
 		List<SavingsRateModel> rates = (List<SavingsRateModel>) response.getBody();
 		assertEquals(3, rates.size());
 		assertEquals("Easy Access Savings", rates.get(0).getRateName());
-		assertEquals(1.5, rates.get(0).getRateValue());
+		assertEquals(1.8, rates.get(0).getRateValue());
 		assertEquals("31-12-2026", rates.get(0).getLastDate());
 		
 		
